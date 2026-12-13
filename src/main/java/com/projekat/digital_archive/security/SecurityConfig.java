@@ -1,6 +1,7 @@
 package com.projekat.digital_archive.security;
 
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -13,6 +14,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.List;
+
 @Configuration
 public class SecurityConfig {
 
@@ -23,154 +26,67 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(
-            HttpSecurity http
-    ) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 
         http
                 .csrf(csrf -> csrf.disable())
 
-                .cors(cors ->
-                        cors.configurationSource(
-                                corsConfigurationSource()
-                        )
-                )
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
                 .sessionManagement(session ->
-                        session.sessionCreationPolicy(
-                                SessionCreationPolicy.STATELESS
-                        )
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
 
                 .exceptionHandling(exception -> exception
-
-                        // Korisnik nije prijavljen ili token nije validan
-                        .authenticationEntryPoint(
-                                (request, response, authException) ->
-                                        response.setStatus(
-                                                HttpServletResponse
-                                                        .SC_UNAUTHORIZED
-                                        )
+                        .authenticationEntryPoint((request, response, authException) ->
+                                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED)
                         )
-
-                        // Korisnik je prijavljen, ali nema potrebnu ulogu
-                        .accessDeniedHandler(
-                                (request, response,
-                                 accessDeniedException) ->
-                                        response.setStatus(
-                                                HttpServletResponse
-                                                        .SC_FORBIDDEN
-                                        )
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                response.setStatus(HttpServletResponse.SC_FORBIDDEN)
                         )
                 )
 
                 .authorizeHttpRequests(auth -> auth
 
-                        /*
-                         * CORS preflight zahtjevi
-                         */
-                        .requestMatchers(
-                                HttpMethod.OPTIONS,
-                                "/**"
-                        )
-                        .permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        /*
-                         * LOGIN
-                         * Dostupan je svim korisnicima.
-                         */
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/auth/login"
-                        )
-                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
 
-                        /*
-                         * Ostali /auth endpoint-i nijesu dostupni.
-                         * Kreiranje korisnika ide preko /api/users.
-                         */
-                        .requestMatchers("/auth/**")
-                        .denyAll()
+                        .requestMatchers("/auth/**").denyAll()
 
-                        /*
-                         * USERS
-                         * Samo ADMIN može kreirati i pregledati korisnike.
-                         */
-                        .requestMatchers(
-                                "/api/users",
-                                "/api/users/**"
-                        )
-                        .hasRole("ADMIN")
+                        // USER MANAGEMENT - samo ADMIN
+                        .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
 
-                        /*
-                         * SEARCH I OPEN PDF
-                         * GET zahtjeve mogu koristiti sve tri uloge.
-                         */
-                        .requestMatchers(
-                                HttpMethod.GET,
+                        // DOCUMENT SEARCH - ADMIN, INDEXER, OPERATOR
+                        .requestMatchers(HttpMethod.GET,
                                 "/api/documents",
                                 "/api/documents/**"
-                        )
-                        .hasAnyRole(
-                                "ADMIN",
-                                "INDEXER",
-                                "OPERATOR"
-                        )
+                        ).hasAnyRole("ADMIN", "INDEXER", "OPERATOR")
 
-                        /*
-                         * CREATE I UPLOAD
-                         * ADMIN i INDEXER mogu kreirati dokumente.
-                         */
-                        .requestMatchers(
-                                HttpMethod.POST,
+                        // DOCUMENT CREATE AND UPDATE - ADMIN, INDEXER
+                        .requestMatchers(HttpMethod.POST,
                                 "/api/documents",
                                 "/api/documents/**"
-                        )
-                        .hasAnyRole(
-                                "ADMIN",
-                                "INDEXER"
-                        )
+                        ).hasAnyRole("ADMIN", "INDEXER")
 
-                        /*
-                         * EDIT
-                         * ADMIN i INDEXER mogu mijenjati dokumente.
-                         */
-                        .requestMatchers(
-                                HttpMethod.PUT,
+                        .requestMatchers(HttpMethod.PUT,
                                 "/api/documents",
                                 "/api/documents/**"
-                        )
-                        .hasAnyRole(
-                                "ADMIN",
-                                "INDEXER"
-                        )
+                        ).hasAnyRole("ADMIN", "INDEXER")
 
-                        .requestMatchers(
-                                HttpMethod.PATCH,
+                        .requestMatchers(HttpMethod.PATCH,
                                 "/api/documents",
                                 "/api/documents/**"
-                        )
-                        .hasAnyRole(
-                                "ADMIN",
-                                "INDEXER"
-                        )
+                        ).hasAnyRole("ADMIN", "INDEXER")
 
-                        /*
-                         * DELETE
-                         * Samo ADMIN može brisati dokumente.
-                         */
-                        .requestMatchers(
-                                HttpMethod.DELETE,
+                        // DOCUMENT DELETE - samo ADMIN
+                        .requestMatchers(HttpMethod.DELETE,
                                 "/api/documents",
                                 "/api/documents/**"
-                        )
-                        .hasRole("ADMIN")
+                        ).hasRole("ADMIN")
 
-                        /*
-                         * Svi ostali zahtjevi zahtijevaju validan JWT.
-                         */
-                        .anyRequest()
-                        .authenticated()
+                        .requestMatchers("/error").permitAll()
+                        .anyRequest().authenticated()
                 )
 
                 .addFilterBefore(
@@ -181,26 +97,38 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /*
+     * Sprečava automatsku registraciju JwtFilter-a kao servlet filtera.
+     * JwtFilter će se izvršavati samo unutar Spring Security lanca.
+     */
+    @Bean
+    public FilterRegistrationBean<JwtFilter> jwtFilterRegistration(JwtFilter jwtFilter) {
+
+        FilterRegistrationBean<JwtFilter> registration =
+                new FilterRegistrationBean<>();
+
+        registration.setFilter(jwtFilter);
+        registration.setEnabled(false);
+
+        return registration;
+    }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
-        CorsConfiguration configuration =
-                new CorsConfiguration();
+        CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.addAllowedOrigin(
-                "http://localhost:4200"
+        configuration.setAllowedOrigins(List.of("http://localhost:4200"));
+        configuration.setAllowedMethods(
+                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
-
-        configuration.addAllowedHeader("*");
-        configuration.addAllowedMethod("*");
+        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration(
-                "/**",
-                configuration
-        );
+        source.registerCorsConfiguration("/**", configuration);
 
         return source;
     }

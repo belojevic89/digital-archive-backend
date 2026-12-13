@@ -29,7 +29,7 @@ The application supports document indexing, PDF storage and preview, advanced do
 
 ## Technologies
 
-- Java
+- Java 17
 - Spring Boot
 - Spring Security
 - Spring Data JPA
@@ -39,6 +39,8 @@ The application supports document indexing, PDF storage and preview, advanced do
 - MySQL
 - Maven
 - Jakarta Bean Validation
+- Tess4J / Tesseract OCR
+- Apache PDFBox
 
 ## Project Architecture
 
@@ -59,6 +61,7 @@ Before running the application, install:
 - Java 17 or newer
 - MySQL Server
 - Git
+- Tesseract OCR
 
 The Maven Wrapper is included in the project.
 
@@ -121,6 +124,13 @@ http://localhost:8080
 ## Initial Administrator
 
 An initial user with the `ADMIN` role must exist in the database before additional users can be created through the application.
+
+The initial administrator is created automatically on application startup when the database contains no users and the required administrator environment variables are configured:
+
+- `DMS_ADMIN_EMAIL`
+- `DMS_ADMIN_PASSWORD`
+- `DMS_ADMIN_FIRST_NAME`
+- `DMS_ADMIN_LAST_NAME`
 
 Passwords are stored as BCrypt hashes and must never be stored as plain text.
 

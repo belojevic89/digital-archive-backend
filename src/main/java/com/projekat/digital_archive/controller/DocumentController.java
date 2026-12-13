@@ -20,9 +20,7 @@ public class DocumentController {
 
     private final DocumentService documentService;
 
-    public DocumentController(
-            DocumentService documentService
-    ) {
+    public DocumentController(DocumentService documentService) {
         this.documentService = documentService;
     }
 
@@ -56,44 +54,27 @@ public class DocumentController {
     public List<DocumentResponseDTO> getDocumentsByCategory(
             @PathVariable String category
     ) {
-        return documentService
-                .getDocumentsByCategory(category);
+        return documentService.getDocumentsByCategory(category);
     }
 
     @GetMapping("/box/{boxNumber}")
     public List<DocumentResponseDTO> getDocumentsByBox(
             @PathVariable String boxNumber
     ) {
-        return documentService
-                .getDocumnetByBoxNumber(boxNumber);
+        return documentService.getDocumentByBoxNumber(boxNumber);
     }
 
     @GetMapping("/search")
     public Page<DocumentResponseDTO> searchDocuments(
-
-            @RequestParam(required = false)
-            String category,
-
-            @RequestParam(required = false)
-            String boxNumber,
-
-            @RequestParam(required = false)
-            String title,
-
-            @RequestParam(required = false)
-            String referenceNumber,
-
-            @RequestParam(required = false)
-            String description,
-
-            @RequestParam(required = false)
-            Integer year,
-
-            @RequestParam(defaultValue = "0")
-            int page,
-
-            @RequestParam(defaultValue = "5")
-            int size
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String boxNumber,
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) String referenceNumber,
+            @RequestParam(required = false) String description,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) String extractedText,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size
     ) {
         return documentService.searchDocuments(
                 category,
@@ -102,6 +83,7 @@ public class DocumentController {
                 referenceNumber,
                 description,
                 year,
+                extractedText,
                 page,
                 size
         );
@@ -111,14 +93,11 @@ public class DocumentController {
     public DocumentResponseDTO getByReferenceNumber(
             @PathVariable String referenceNumber
     ) {
-        return documentService
-                .getByReferenceNumber(referenceNumber);
+        return documentService.getByReferenceNumber(referenceNumber);
     }
 
     @DeleteMapping("/{id}")
-    public void deleteDocument(
-            @PathVariable Long id
-    ) {
+    public void deleteDocument(@PathVariable Long id) {
         documentService.deleteDocument(id);
     }
 
@@ -130,15 +109,12 @@ public class DocumentController {
         return documentService.updateDocument(id, dto);
     }
 
-    @PostMapping("/upload")
+    @PostMapping("/{id}/pdf")
     public DocumentResponseDTO uploadPdf(
-            @RequestParam("file") MultipartFile file,
-            Authentication authentication
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file
     ) {
-        return documentService.uploadPdf(
-                file,
-                authentication.getName()
-        );
+        return documentService.uploadPdf(id, file);
     }
 
     @GetMapping("/{id}/pdf")

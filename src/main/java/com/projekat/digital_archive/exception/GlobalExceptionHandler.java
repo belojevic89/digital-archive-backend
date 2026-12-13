@@ -13,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(DuplicateDocumentException.class)
-    public ResponseEntity<ErrorResponse> handleDuplicateDocument(@org.jetbrains.annotations.NotNull DuplicateDocumentException ex) {
+    public ResponseEntity<ErrorResponse> handleDuplicateDocument ( DuplicateDocumentException ex) {
         ErrorResponse error = new ErrorResponse();
         error.setMessage(ex.getMessage());
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);

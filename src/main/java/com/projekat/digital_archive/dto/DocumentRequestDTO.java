@@ -1,6 +1,7 @@
 package com.projekat.digital_archive.dto;
 
 
+import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
@@ -25,5 +26,5 @@ private String title ;
     private String description;
 
     @NotNull(message = "Year is required")
-    private int year;
+    private Integer year;
 }

@@ -7,6 +7,10 @@ import com.projekat.digital_archive.entity.User;
 import com.projekat.digital_archive.exception.DuplicateDocumentException;
 import com.projekat.digital_archive.repository.DocumentRepository;
 import com.projekat.digital_archive.repository.UserRepository;
+import net.sourceforge.tess4j.TesseractException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.data.domain.Page;
@@ -25,25 +29,34 @@ import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Service
 public class DocumentService {
 
+    private static final Logger logger =
+            LoggerFactory.getLogger(DocumentService.class);
+
     private final DocumentRepository documentRepository;
     private final UserRepository userRepository;
+    private final OcrService ocrService;
+
+    @Value("${file.upload-dir}")
+    private String uploadDirectory;
 
     public DocumentService(
             DocumentRepository documentRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            OcrService ocrService
     ) {
         this.documentRepository = documentRepository;
         this.userRepository = userRepository;
+        this.ocrService = ocrService;
     }
 
     private User getAuthenticatedUser(String email) {
-
         return userRepository
                 .findByEmail(email)
                 .orElseThrow(() ->
@@ -59,16 +72,14 @@ public class DocumentService {
             String userEmail
     ) {
         Document existing =
-                documentRepository
-                        .findByReferenceNumberAndYear(
-                                dto.getReferenceNumber(),
-                                dto.getYear()
-                        );
+                documentRepository.findByReferenceNumberAndYear(
+                        dto.getReferenceNumber(),
+                        dto.getYear()
+                );
 
         if (existing != null) {
             throw new DuplicateDocumentException(
-                    "Dokument sa ovim djelovodnim brojem " +
-                            "vec postoji za ovu godinu"
+                    "Dokument sa ovim djelovodnim brojem vec postoji za ovu godinu"
             );
         }
 
@@ -76,9 +87,7 @@ public class DocumentService {
 
         Document document = new Document();
 
-        document.setReferenceNumber(
-                dto.getReferenceNumber()
-        );
+        document.setReferenceNumber(dto.getReferenceNumber());
         document.setTitle(dto.getTitle());
         document.setBoxNumber(dto.getBoxNumber());
         document.setCategory(dto.getCategory());
@@ -87,8 +96,7 @@ public class DocumentService {
         document.setCreatedBy(user);
         document.setCreatedDate(LocalDate.now());
 
-        Document saved =
-                documentRepository.save(document);
+        Document saved = documentRepository.save(document);
 
         return mapToDTO(saved);
     }
@@ -97,8 +105,7 @@ public class DocumentService {
             int page,
             int size
     ) {
-        Pageable pageable =
-                PageRequest.of(page, size);
+        Pageable pageable = PageRequest.of(page, size);
 
         Page<Document> documents =
                 documentRepository.findAll(pageable);
@@ -106,12 +113,9 @@ public class DocumentService {
         return documents.map(this::mapToDTO);
     }
 
-    public DocumentResponseDTO getDocumentById(
-            Long id
-    ) {
+    public DocumentResponseDTO getDocumentById(Long id) {
         Document document =
-                documentRepository
-                        .findById(id)
+                documentRepository.findById(id)
                         .orElseThrow(() ->
                                 new ResponseStatusException(
                                         HttpStatus.NOT_FOUND,
@@ -122,21 +126,19 @@ public class DocumentService {
         return mapToDTO(document);
     }
 
-    public java.util.List<DocumentResponseDTO>
-    getDocumentsByCategory(String category) {
-
-        return documentRepository
-                .findByCategory(category)
+    public java.util.List<DocumentResponseDTO> getDocumentsByCategory(
+            String category
+    ) {
+        return documentRepository.findByCategory(category)
                 .stream()
                 .map(this::mapToDTO)
                 .toList();
     }
 
-    public java.util.List<DocumentResponseDTO>
-    getDocumnetByBoxNumber(String boxNumber) {
-
-        return documentRepository
-                .findByBoxNumber(boxNumber)
+    public java.util.List<DocumentResponseDTO> getDocumentByBoxNumber(
+            String boxNumber
+    ) {
+        return documentRepository.findByBoxNumber(boxNumber)
                 .stream()
                 .map(this::mapToDTO)
                 .toList();
@@ -149,35 +151,34 @@ public class DocumentService {
             String referenceNumber,
             String description,
             Integer year,
+            String extractedText,
             int page,
             int size
     ) {
-        Pageable pageable =
-                PageRequest.of(page, size);
+        Pageable pageable = PageRequest.of(page, size);
 
-        if (category != null &&
-                category.trim().isEmpty()) {
+        if (category != null && category.trim().isEmpty()) {
             category = null;
         }
 
-        if (boxNumber != null &&
-                boxNumber.trim().isEmpty()) {
+        if (boxNumber != null && boxNumber.trim().isEmpty()) {
             boxNumber = null;
         }
 
-        if (title != null &&
-                title.trim().isEmpty()) {
+        if (title != null && title.trim().isEmpty()) {
             title = null;
         }
 
-        if (referenceNumber != null &&
-                referenceNumber.trim().isEmpty()) {
+        if (referenceNumber != null && referenceNumber.trim().isEmpty()) {
             referenceNumber = null;
         }
 
-        if (description != null &&
-                description.trim().isEmpty()) {
+        if (description != null && description.trim().isEmpty()) {
             description = null;
+        }
+
+        if (extractedText != null && extractedText.trim().isEmpty()) {
+            extractedText = null;
         }
 
         Page<Document> documents =
@@ -187,6 +188,7 @@ public class DocumentService {
                         title,
                         referenceNumber,
                         description,
+                        extractedText,
                         year,
                         pageable
                 );
@@ -198,10 +200,7 @@ public class DocumentService {
             String referenceNumber
     ) {
         Document document =
-                documentRepository
-                        .findByReferenceNumber(
-                                referenceNumber
-                        )
+                documentRepository.findByReferenceNumber(referenceNumber)
                         .orElseThrow(() ->
                                 new ResponseStatusException(
                                         HttpStatus.NOT_FOUND,
@@ -212,31 +211,24 @@ public class DocumentService {
         return mapToDTO(document);
     }
 
-    private DocumentResponseDTO mapToDTO(
-            Document document
-    ) {
-        DocumentResponseDTO dto =
-                new DocumentResponseDTO();
+    private DocumentResponseDTO mapToDTO(Document document) {
+        DocumentResponseDTO dto = new DocumentResponseDTO();
 
         dto.setId(document.getId());
-        dto.setReferenceNumber(
-                document.getReferenceNumber()
-        );
+        dto.setReferenceNumber(document.getReferenceNumber());
         dto.setTitle(document.getTitle());
         dto.setBoxNumber(document.getBoxNumber());
         dto.setCategory(document.getCategory());
-        dto.setDescription(
-                document.getDescription()
-        );
+        dto.setDescription(document.getDescription());
         dto.setYear(document.getYear());
-        dto.setCreatedDate(
-                document.getCreatedDate()
-        );
+        dto.setCreatedDate(document.getCreatedDate());
         dto.setFileName(document.getFileName());
 
         if (document.getCreatedBy() != null) {
             dto.setCreatedBy(
                     document.getCreatedBy().getIme()
+                            + " "
+                            + document.getCreatedBy().getPrezime()
             );
         } else {
             dto.setCreatedBy("N/A");
@@ -246,10 +238,8 @@ public class DocumentService {
     }
 
     public void deleteDocument(Long id) {
-
         Document document =
-                documentRepository
-                        .findById(id)
+                documentRepository.findById(id)
                         .orElseThrow(() ->
                                 new ResponseStatusException(
                                         HttpStatus.NOT_FOUND,
@@ -265,8 +255,7 @@ public class DocumentService {
             DocumentRequestDTO dto
     ) {
         Document document =
-                documentRepository
-                        .findById(id)
+                documentRepository.findById(id)
                         .orElseThrow(() ->
                                 new ResponseStatusException(
                                         HttpStatus.NOT_FOUND,
@@ -275,70 +264,63 @@ public class DocumentService {
                         );
 
         Document duplicate =
-                documentRepository
-                        .findByReferenceNumberAndYear(
-                                dto.getReferenceNumber(),
-                                dto.getYear()
-                        );
+                documentRepository.findByReferenceNumberAndYear(
+                        dto.getReferenceNumber(),
+                        dto.getYear()
+                );
 
-        if (
-                duplicate != null &&
-                        !duplicate.getId().equals(id)
-        ) {
+        if (duplicate != null && !duplicate.getId().equals(id)) {
             throw new DuplicateDocumentException(
-                    "Dokument sa ovim djelovodnim brojem " +
-                            "vec postoji za ovu godinu"
+                    "Dokument sa ovim djelovodnim brojem vec postoji za ovu godinu"
             );
         }
 
-        document.setReferenceNumber(
-                dto.getReferenceNumber()
-        );
+        document.setReferenceNumber(dto.getReferenceNumber());
         document.setTitle(dto.getTitle());
         document.setYear(dto.getYear());
         document.setCategory(dto.getCategory());
         document.setDescription(dto.getDescription());
         document.setBoxNumber(dto.getBoxNumber());
 
-        Document updated =
-                documentRepository.save(document);
+        Document updated = documentRepository.save(document);
 
         return mapToDTO(updated);
     }
 
     public DocumentResponseDTO uploadPdf(
-            MultipartFile file,
-            String userEmail
+            Long documentId,
+            MultipartFile file
     ) {
         try {
             if (file.isEmpty()) {
-                throw new RuntimeException(
-                        "PDF fajl nije izabran."
-                );
+                throw new RuntimeException("PDF fajl nije izabran.");
             }
 
-            if (!"application/pdf".equals(
-                    file.getContentType()
-            )) {
-                throw new RuntimeException(
-                        "Dozvoljen je samo PDF fajl."
-                );
+            if (!"application/pdf".equals(file.getContentType())) {
+                throw new RuntimeException("Dozvoljen je samo PDF fajl.");
             }
 
-            User user =
-                    getAuthenticatedUser(userEmail);
+            Document document =
+                    documentRepository.findById(documentId)
+                            .orElseThrow(() ->
+                                    new ResponseStatusException(
+                                            HttpStatus.NOT_FOUND,
+                                            "Document not found"
+                                    )
+                            );
 
-            String uploadDirectory = "uploads/";
+            byte[] pdfBytes = file.getBytes();
 
-            Files.createDirectories(
+            Path uploadPath =
                     Paths.get(uploadDirectory)
-            );
+                            .toAbsolutePath()
+                            .normalize();
 
-            String originalFileName =
-                    file.getOriginalFilename();
+            Files.createDirectories(uploadPath);
 
-            if (originalFileName == null ||
-                    originalFileName.isBlank()) {
+            String originalFileName = file.getOriginalFilename();
+
+            if (originalFileName == null || originalFileName.isBlank()) {
                 originalFileName = "document.pdf";
             }
 
@@ -348,50 +330,63 @@ public class DocumentService {
                             .toString();
 
             String fileName =
-                    System.currentTimeMillis()
+                    UUID.randomUUID()
                             + "_"
                             + safeOriginalFileName;
 
-            Path filePath =
-                    Paths.get(
-                            uploadDirectory,
-                            fileName
-                    );
+            Path filePath = uploadPath.resolve(fileName);
 
-            Files.copy(
-                    file.getInputStream(),
+            Files.write(
                     filePath,
-                    StandardCopyOption.REPLACE_EXISTING
+                    pdfBytes,
+                    StandardOpenOption.CREATE_NEW
             );
-
-            Document document = new Document();
 
             document.setFileName(fileName);
-            document.setFilePath(
-                    filePath.toString()
-            );
-            document.setCreatedDate(LocalDate.now());
-            document.setCreatedBy(user);
+            document.setFilePath(filePath.toString());
 
-            Document saved =
-                    documentRepository.save(document);
+            // Brišemo eventualni OCR tekst prethodnog PDF-a.
+            document.setExtractedText(null);
+
+            // OCR obrada PDF dokumenta.
+            try {
+                String extractedText =
+                        ocrService.extractText(pdfBytes);
+
+                document.setExtractedText(extractedText);
+
+                logger.info(
+                        "OCR successfully completed for document ID: {}",
+                        documentId
+                );
+
+            } catch (IOException | TesseractException exception) {
+
+                logger.error(
+                        "OCR processing failed for document ID: {}",
+                        documentId,
+                        exception
+                );
+
+                // PDF ostaje sačuvan čak i kada OCR ne uspije.
+                document.setExtractedText(null);
+            }
+
+            Document saved = documentRepository.save(document);
 
             return mapToDTO(saved);
 
         } catch (IOException exception) {
             throw new RuntimeException(
-                    "Upload failed: "
-                            + exception.getMessage()
+                    "Upload failed: " + exception.getMessage()
             );
         }
     }
 
     public ResponseEntity<Resource> openPdf(Long id) {
-
         try {
             Document document =
-                    documentRepository
-                            .findById(id)
+                    documentRepository.findById(id)
                             .orElseThrow(() ->
                                     new ResponseStatusException(
                                             HttpStatus.NOT_FOUND,
@@ -406,11 +401,9 @@ public class DocumentService {
                 );
             }
 
-            Path path =
-                    Paths.get(document.getFilePath());
+            Path path = Paths.get(document.getFilePath());
 
-            Resource resource =
-                    new UrlResource(path.toUri());
+            Resource resource = new UrlResource(path.toUri());
 
             if (!resource.exists()) {
                 throw new ResponseStatusException(
@@ -420,9 +413,7 @@ public class DocumentService {
             }
 
             return ResponseEntity.ok()
-                    .contentType(
-                            MediaType.APPLICATION_PDF
-                    )
+                    .contentType(MediaType.APPLICATION_PDF)
                     .header(
                             HttpHeaders.CONTENT_DISPOSITION,
                             "inline; filename=\""
@@ -432,9 +423,7 @@ public class DocumentService {
                     .body(resource);
 
         } catch (MalformedURLException exception) {
-            throw new RuntimeException(
-                    "Could not open PDF file."
-            );
+            throw new RuntimeException("Could not open PDF file.");
         }
     }
 }

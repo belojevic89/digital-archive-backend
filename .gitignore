@@ -33,7 +33,7 @@ build/
 .vscode/
 
 ### Digital Archive local files ###
-uploads/*
+uploads/
 !uploads/.gitkeep
 
 # Local database and JWT configuration

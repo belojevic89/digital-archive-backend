@@ -38,12 +38,9 @@ public class JwtFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String authHeader =
-                request.getHeader("Authorization");
+        String authHeader = request.getHeader("Authorization");
 
-        if (authHeader == null ||
-                !authHeader.startsWith("Bearer ")) {
-
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -51,9 +48,7 @@ public class JwtFilter extends OncePerRequestFilter {
         String token = authHeader.substring(7);
 
         if (!jwtUtil.validateToken(token)) {
-            response.setStatus(
-                    HttpServletResponse.SC_UNAUTHORIZED
-            );
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
 
@@ -64,9 +59,7 @@ public class JwtFilter extends OncePerRequestFilter {
                 .orElse(null);
 
         if (user == null) {
-            response.setStatus(
-                    HttpServletResponse.SC_UNAUTHORIZED
-            );
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
 
